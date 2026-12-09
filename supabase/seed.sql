@@ -1,5 +1,5 @@
 -- Data contoh untuk development/staging. JANGAN jalankan di production.
--- Jalankan setelah migration 001 dan 002.
+-- Jalankan setlah migration 001 dan 002.
 
 insert into public.store_settings (id, store_name, address, phone, email, tax_percent, service_fee, shipping_flat, receipt_footer)
 values (1, 'Toko Pajila', 'Jl. Contoh No. 1, Kota', '021-0000-0000', 'admin@toko.local', 0, 0, 15000, 'Terima kasih telah berbelanja di Toko Pajila')
