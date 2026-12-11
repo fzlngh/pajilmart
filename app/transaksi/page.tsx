@@ -5,8 +5,8 @@ export default function TransaksiRedirect() {
   return (
     <RoleRedirect
       targets={{
-        admin: "/pos/terminal",
-        kasir: "/pos/terminal",
+        admin: "/kasir/terminal",
+        kasir: "/kasir/terminal",
         user: "/products",
       }}
     />

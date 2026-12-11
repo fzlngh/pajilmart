@@ -66,10 +66,10 @@ export const POST = withRoute(async (req: NextRequest) => {
         customer: { given_name: ctx.name || "Kasir" },
         items,
         successRedirectUrl: appUrl
-          ? `${appUrl}/pos/receipts?order_id=${encodeURIComponent(order.id)}`
+          ? `${appUrl}/kasir/struk?order_id=${encodeURIComponent(order.id)}`
           : undefined,
         failureRedirectUrl: appUrl
-          ? `${appUrl}/pos/receipts?order_id=${encodeURIComponent(order.id)}`
+          ? `${appUrl}/kasir/struk?order_id=${encodeURIComponent(order.id)}`
           : undefined,
         invoiceDuration: 1800,
       });

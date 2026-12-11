@@ -253,7 +253,7 @@ export default function PosTerminalPage() {
     void queryClient.invalidateQueries({ queryKey: POS_SESSION_KEY });
     void queryClient.invalidateQueries({ queryKey: POS_TRANSACTIONS_KEY });
     router.replace(
-      `/pos/receipts${receiptTarget ? `?order_id=${encodeURIComponent(receiptTarget)}` : ""}`
+      `/kasir/struk${receiptTarget ? `?order_id=${encodeURIComponent(receiptTarget)}` : ""}`
     );
   }
 
@@ -266,7 +266,7 @@ export default function PosTerminalPage() {
         <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
           <AlertTriangle className="h-4 w-4 shrink-0" />
           <span>Belum ada sesi kasir aktif. Buka sesi sebelum melakukan transaksi.</span>
-          <Link href="/pos/session" className="font-bold underline">
+          <Link href="/kasir/sesi" className="font-bold underline">
             Buka sesi sekarang
           </Link>
         </div>
@@ -426,7 +426,7 @@ export default function PosTerminalPage() {
                 Transaksi Baru
               </button>
               <Link
-                href={`/pos/receipts?order_id=${encodeURIComponent(success.orderId)}`}
+                href={`/kasir/struk?order_id=${encodeURIComponent(success.orderId)}`}
                 className="ds-btn ds-btn-primary"
               >
                 <Printer className="h-4 w-4" /> Cetak Struk

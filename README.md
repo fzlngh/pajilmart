@@ -44,25 +44,27 @@ Buat project Supabase, lalu jalankan SQL berikut **berurutan** di SQL Editor:
 6. `supabase/migrations/005_xendit_provider.sql` — provider pembayaran Xendit (mengganti Midtrans).
 7. `supabase/migrations/006_profile_service_role_trigger.sql` — izinkan server (service role) mengubah `role`/`is_active` profil; wajib agar tambah/nonaktifkan kasir bekerja.
 8. `supabase/migrations/007_cart_uniqueness.sql` — gabungkan baris cart duplikat dan tegakkan satu baris per produk/varian, termasuk produk tanpa varian.
+9. `supabase/migrations/008_allow_db_admin_profile_changes.sql` — izinkan SQL Editor/Table Editor Supabase (sesi `postgres`) mengubah `role`/`is_active` profil. Tanpa ini, perubahan role lewat database dikembalikan ke nilai lama oleh trigger pengunci.
+10. `supabase/migrations/009_pickup_token_flow.sql` — kode ambil (`pickup_token`) dibuat otomatis saat pembayaran pesanan pickup, dan verifikasi kode hanya menyelesaikan pesanan yang sudah berstatus `READY_FOR_PICKUP`.
 
 Seluruh file aman dijalankan ulang. Migration 001 mengarsipkan tabel `orders`/`order_items` lama menjadi `legacy_orders`/`legacy_order_items` untuk keperluan audit, lalu membuat tabel `orders`/`order_items` baru sesuai PRD.
 
 ### 2. Bootstrap admin
 
-Daftar akun pertama lewat halaman `/daftar` (atau endpoint `POST /api/auth/register`), lalu promosikan menjadi admin di SQL Editor:
+Daftar akun pertama lewat halaman `/daftar` (atau endpoint `POST /api/auth/register`), lalu promosikan menjadi admin dengan salah satu SQL siap pakai:
+
+- `supabase/add-admin.sql` — **disarankan**: promosikan akun yang sudah terdaftar. Ubah `target_email`, jalankan di SQL Editor. Aman diulang dan membuat ulang profil bila baris profilnya hilang.
+- `supabase/add-admin-new.sql` — membuat akun admin baru dari nol (langsung mengisi `auth.users` + `auth.identities`). Ubah email/password/nama/username lalu jalankan.
+
+Contoh isi `add-admin.sql`:
 
 ```sql
-DO $$
-DECLARE target uuid; updated_count integer;
-BEGIN
-  SELECT id INTO STRICT target FROM auth.users
-  WHERE lower(email) = lower('admin@example.com') AND email_confirmed_at IS NOT NULL;
-
-  UPDATE public.profiles SET role = 'admin' WHERE id = target;
-  GET DIAGNOSTICS updated_count = ROW_COUNT;
-  IF updated_count <> 1 THEN RAISE EXCEPTION 'Profil admin tidak ditemukan'; END IF;
-END $$;
+do $$
+declare target_email text := 'admin@example.com'; -- GANTI
+...
 ```
+
+Setelah dijalankan, login lewat `/login` dan akun akan diarahkan ke `/admin/dashboard`.
 
 Admin selanjutnya dibuat dari halaman **Admin → Kasir** (`/admin/cashiers`). Kasir tidak tersedia di registrasi publik.
 
@@ -94,8 +96,9 @@ Buka:
 - `/` — katalog customer
 - `/login`, `/daftar` — autentikasi
 - `/cart`, `/checkout`, `/orders` — alur belanja
-- `/admin/dashboard` — owner
-- `/pos/terminal` — kasir
+- `/admin` — pintu masuk area admin/owner (dashboard dan seluruh menu admin)
+- `/admin/cashiers` — manajemen akun dan tombol tambah kasir
+- `/kasir/terminal` — terminal kasir; menu lainnya ada di `/kasir/transaksi`, `/kasir/struk`, `/kasir/sesi`
 
 ### 5. Xendit
 
@@ -132,7 +135,8 @@ app/
   (store) → /, /products, /cart, /checkout, /orders, /account/*
   admin/  → /admin/dashboard, products, inventory, orders, payments,
             refunds, cashiers, sessions, reports, audit-logs, settings
-  pos/    → /pos/terminal, transactions, receipts, session
+  kasir/  → /kasir/terminal, transaksi, struk, sesi (area kasir; API tetap `/api/pos/*`)
+  pos/    → halaman kompatibilitas untuk tautan lama
   api/    → route handlers (auth, catalog, cart, checkout, orders,
             payments, pos, admin, receipts)
   receipt/[token] → verifikasi struk publik (data minimal)
@@ -182,9 +186,9 @@ Transisi divalidasi di RPC `update_order_status`; tidak boleh mundur sembarangan
 ## Status implementasi
 
 Seluruh modul PRD sudah ada dan lolos `tsc --noEmit` serta `next build`:
-database/RPC (migrations 001–007), library bersama, API (customer, admin, POS, callback Xendit),
+database/RPC (migrations 001–009), library bersama, API (customer, admin, POS, callback Xendit),
 UI store (`/`, `/products`, `/cart`, `/checkout`, `/orders`, `/account/*`, `/receipt/[token]`),
-UI admin (`/admin/*`) dan UI POS (`/pos/*`). Login mengarahkan ke area sesuai role
+UI admin (`/admin/*`) dan UI kasir (`/kasir/*`, alias kompatibilitas `/pos/*`). Login mengarahkan ke area sesuai role
 (`dashboardHref`). Halaman legacy (`/produk`, `/transaksi`, `/belanja`, dst.) masih dipertahankan.
 
 Belum diverifikasi end-to-end (butuh Supabase + akun sandbox Xendit sungguhan): alur pembayaran

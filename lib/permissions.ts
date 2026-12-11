@@ -87,6 +87,57 @@ export const ROLE_LABELS: Record<Role, string> = {
 
 export function dashboardHref(role: Role | null | undefined): string {
   if (role === "admin") return "/admin/dashboard";
-  if (role === "kasir") return "/pos/terminal";
+  if (role === "kasir") return "/kasir/terminal";
   return "/products";
+}
+
+/** Area kerja yang dipakai untuk memisahkan halaman per peran. */
+export type AppArea = "admin" | "pos" | "store" | "public";
+
+/** Menentukan area sebuah path. Halaman struk publik dapat diakses semua peran. */
+export function areaForPath(path: string): AppArea {
+  const clean = (path.split(/[?#]/)[0] || "/").replace(/\/+$/, "") || "/";
+  if (clean === "/admin" || clean.startsWith("/admin/")) return "admin";
+  if (
+    clean === "/kasir" ||
+    clean.startsWith("/kasir/") ||
+    clean === "/pos" ||
+    clean.startsWith("/pos/")
+  ) {
+    return "pos";
+  }
+  if (clean === "/receipt" || clean.startsWith("/receipt/")) return "public";
+  return "store";
+}
+
+/** Apakah peran boleh membuka path yang diminta. */
+export function canAccessPath(
+  role: Role | null | undefined,
+  path: string
+): boolean {
+  if (!role) return areaForPath(path) === "store" || areaForPath(path) === "public";
+  const area = areaForPath(path);
+  if (area === "public") return true;
+  if (area === "admin") return role === "admin";
+  if (area === "pos") return role === "admin" || role === "kasir";
+  return role === "user";
+}
+
+/**
+ * Menentukan tujuan setelah login. `next` hanya dipakai bila memang halaman
+ * yang boleh dibuka oleh peran tersebut; selain itu kembali ke area peran.
+ */
+export function postLoginHref(
+  role: Role | null | undefined,
+  requested?: string | null
+): string {
+  if (
+    requested &&
+    requested.startsWith("/") &&
+    !requested.startsWith("//") &&
+    canAccessPath(role, requested)
+  ) {
+    return requested;
+  }
+  return dashboardHref(role);
 }

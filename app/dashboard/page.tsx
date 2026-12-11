@@ -5,7 +5,7 @@ export default function DashboardPage() {
     <RoleRedirect
       targets={{
         admin: "/admin/dashboard",
-        kasir: "/pos/terminal",
+        kasir: "/kasir/terminal",
         user: "/products",
       }}
     />

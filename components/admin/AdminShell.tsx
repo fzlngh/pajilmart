@@ -3,12 +3,11 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import { useState, type ReactNode } from "react";
-import { LogOut, Menu, ShieldAlert, Store, X } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+import { LogOut, Menu, Store, X } from "lucide-react";
 import { apiGet } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { dashboardHref, ROLE_LABELS } from "@/lib/permissions";
-import type { Role } from "@/lib/types";
 import { asRecord, pick, str } from "@/components/admin/data";
 
 const NAV: ReadonlyArray<{ label: string; href: string }> = [
@@ -19,11 +18,12 @@ const NAV: ReadonlyArray<{ label: string; href: string }> = [
   { label: "Pembayaran", href: "/admin/payments" },
   { label: "Refund", href: "/admin/refunds" },
   { label: "Kupon", href: "/admin/coupons" },
-  { label: "Kasir", href: "/admin/cashiers" },
+  { label: "Manajemen Kasir", href: "/admin/cashiers" },
   { label: "Sesi", href: "/admin/sessions" },
   { label: "Laporan", href: "/admin/reports" },
   { label: "Audit", href: "/admin/audit-logs" },
   { label: "Pengaturan", href: "/admin/settings" },
+  { label: "Terminal POS", href: "/kasir/terminal" },
 ];
 
 function storeNameFrom(raw: unknown): string {
@@ -48,29 +48,27 @@ export default function AdminShell({ children }: { children: ReactNode }) {
   });
   const storeName = settingsQuery.data ? storeNameFrom(settingsQuery.data) : "Pajila";
 
-  if (loading) {
+  useEffect(() => {
+    if (loading) return;
+    if (!user) {
+      router.replace("/login");
+      return;
+    }
+    if (user.level !== "admin") {
+      router.replace(dashboardHref(user.level));
+    }
+  }, [loading, user, router]);
+
+  if (loading || !isAdmin) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-slate-50">
-        <div className="ds-skeleton h-8 w-48" />
-      </div>
-    );
-  }
-
-  if (user?.level !== "admin") {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-50 p-6">
-        <div className="ds-card max-w-md text-center">
-          <ShieldAlert className="mx-auto h-10 w-10 text-red-500" />
-          <h1 className="ds-title mt-4 text-xl">Akses ditolak</h1>
-          <p className="ds-muted mt-2">
-            Halaman ini hanya tersedia untuk Admin / Owner.
+        <div className="w-full max-w-sm space-y-3 px-4" aria-busy="true">
+          <div className="ds-skeleton mx-auto h-8 w-48" />
+          <p className="ds-muted text-center">
+            {user && !loading && user.level !== "admin"
+              ? "Mengalihkan ke area kerja…"
+              : "Memeriksa izin akses…"}
           </p>
-          <Link
-            className="ds-btn ds-btn-primary mt-5 inline-flex"
-            href={dashboardHref((user?.level ?? null) as Role | null)}
-          >
-            Kembali ke dashboard
-          </Link>
         </div>
       </div>
     );
@@ -112,7 +110,7 @@ export default function AdminShell({ children }: { children: ReactNode }) {
       <div className="flex min-h-screen">
         <aside className="hidden w-60 shrink-0 flex-col border-r border-slate-200 bg-white lg:flex">
           <div className="border-b border-slate-100 p-5">
-            <Link href="/admin/dashboard" className="flex items-center gap-2">
+            <Link href="/admin" className="flex items-center gap-2">
               <Store className="h-5 w-5 text-blue-600" />
               <span className="ds-title truncate text-base">{storeName}</span>
             </Link>

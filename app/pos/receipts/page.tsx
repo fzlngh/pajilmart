@@ -3,8 +3,8 @@
 import { Suspense, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useMutation, useQuery } from "@tanstack/react-query";
-import { AlertTriangle, ArrowLeft, Printer, RefreshCw, Search } from "lucide-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { AlertTriangle, ArrowLeft, PackageCheck, Printer, RefreshCw, Search } from "lucide-react";
 import { apiGet, apiPost } from "@/lib/api";
 import { formatDate, formatRupiah } from "@/lib/calculations";
 import { useAuth } from "@/lib/auth-context";
@@ -19,6 +19,14 @@ import {
   paymentStatusLabel,
 } from "@/components/pos/pos-shared";
 
+interface PickupResult {
+  valid?: boolean;
+  message?: string;
+  order_number?: string;
+  total?: number;
+  status?: string;
+}
+
 function ReceiptsSkeleton() {
   return (
     <div className="space-y-3">
@@ -32,11 +40,14 @@ function ReceiptsContent() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const { user } = useAuth();
+  const queryClient = useQueryClient();
   const isStaff = Boolean(user && canAccessArea(user.level, "pos"));
   const orderId = searchParams.get("order_id") ?? "";
 
   const [lookupToken, setLookupToken] = useState("");
   const [reprintToken, setReprintToken] = useState("");
+  const [pickupCode, setPickupCode] = useState("");
+  const [pickupResult, setPickupResult] = useState<PickupResult | null>(null);
 
   const orderQuery = useQuery({
     queryKey: ["pos", "receipt", orderId],
@@ -67,6 +78,26 @@ function ReceiptsContent() {
     },
   });
 
+  const verifyPickup = useMutation({
+    mutationFn: (token: string) =>
+      apiPost<PickupResult>("/api/receipts/pickup", { token }),
+    onSuccess: (data) => {
+      setPickupResult(data ?? null);
+      if (data?.valid) {
+        setPickupCode("");
+        void queryClient.invalidateQueries({ queryKey: POS_TRANSACTIONS_KEY });
+      }
+    },
+  });
+
+  function submitPickup(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const token = pickupCode.trim();
+    if (!token) return;
+    setPickupResult(null);
+    verifyPickup.mutate(token);
+  }
+
   const settings = normalizeSettings(settingsQuery.data);
   const view = normalizeOrder(orderQuery.data);
   const order = view.order;
@@ -95,12 +126,67 @@ function ReceiptsContent() {
       description={orderId ? "Pratinjau dan cetak struk transaksi." : "Cetak ulang struk transaksi terbaru."}
       actions={
         orderId ? (
-          <Link href="/pos/receipts" className="ds-btn ds-btn-secondary ds-btn-sm">
+          <Link href="/kasir/struk" className="ds-btn ds-btn-secondary ds-btn-sm">
             <ArrowLeft className="h-4 w-4" /> Daftar struk
           </Link>
         ) : undefined
       }
     >
+      {!orderId ? (
+        <section className="ds-card mb-4 p-4">
+          <div className="flex items-center gap-2">
+            <PackageCheck className="h-5 w-5 text-emerald-600" />
+            <h2 className="ds-title text-base">Verifikasi pengambilan pesanan</h2>
+          </div>
+          <p className="ds-muted mt-1 text-sm">
+            Masukkan kode ambil dari halaman pesanan pelanggan untuk menyelesaikan pesanan pickup.
+            Pesanan harus sudah berstatus siap diambil.
+          </p>
+          <form onSubmit={submitPickup} className="mt-3 flex flex-wrap items-end gap-2">
+            <div className="min-w-[240px] flex-1">
+              <label className="ds-label" htmlFor="pickup-token">Kode ambil</label>
+              <input
+                id="pickup-token"
+                className="ds-input font-mono uppercase"
+                placeholder="Contoh: PK-1A2B3C4D"
+                value={pickupCode}
+                onChange={(event) => setPickupCode(event.target.value.toUpperCase())}
+                autoComplete="off"
+              />
+            </div>
+            <button
+              type="submit"
+              className="ds-btn ds-btn-primary"
+              disabled={verifyPickup.isPending || !pickupCode.trim()}
+            >
+              <PackageCheck className="h-4 w-4" />
+              {verifyPickup.isPending ? "Memverifikasi..." : "Verifikasi & selesaikan"}
+            </button>
+          </form>
+          {verifyPickup.isError ? (
+            <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+              {verifyPickup.error instanceof Error ? verifyPickup.error.message : "Gagal memverifikasi kode ambil."}
+            </p>
+          ) : null}
+          {pickupResult ? (
+            pickupResult.valid ? (
+              <div className="mt-3 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
+                <p className="font-semibold">
+                  Pesanan {pickupResult.order_number || "-"} selesai diambil.
+                </p>
+                {typeof pickupResult.total === "number" ? (
+                  <p>Total: {formatRupiah(pickupResult.total)}</p>
+                ) : null}
+              </div>
+            ) : (
+              <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
+                {pickupResult.message || "Kode pengambilan tidak valid."}
+              </p>
+            )
+          ) : null}
+        </section>
+      ) : null}
+
       <div className="mb-4 flex flex-wrap items-end gap-3">
         <form onSubmit={submitLookup} className="flex flex-wrap items-end gap-2">
           <div>
@@ -129,7 +215,7 @@ function ReceiptsContent() {
             <p className="ds-muted mt-1">
               {orderQuery.error instanceof Error ? orderQuery.error.message : "Periksa kembali nomor pesanan."}
             </p>
-            <Link href="/pos/receipts" className="ds-btn ds-btn-secondary ds-btn-sm mt-3">
+            <Link href="/kasir/struk" className="ds-btn ds-btn-secondary ds-btn-sm mt-3">
               Kembali ke daftar
             </Link>
           </div>
@@ -269,7 +355,7 @@ function ReceiptsContent() {
                   <td>{paymentStatusLabel(tx.payment_status)}</td>
                   <td className="text-right">
                     <Link
-                      href={`/pos/receipts?order_id=${encodeURIComponent(tx.id)}`}
+                      href={`/kasir/struk?order_id=${encodeURIComponent(tx.id)}`}
                       className="ds-btn ds-btn-secondary ds-btn-sm"
                     >
                       <Printer className="h-4 w-4" /> Cetak

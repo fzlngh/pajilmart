@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Eye, EyeOff, LogIn } from "lucide-react";
 import AuthShell from "@/components/AuthShell";
 import { useAuth } from "@/lib/auth-context";
-import { dashboardHref } from "@/lib/permissions";
+import { postLoginHref } from "@/lib/permissions";
 
 function LoginForm() {
   const router = useRouter();
@@ -22,7 +22,7 @@ function LoginForm() {
 
   useEffect(() => {
     if (!loading && user) {
-      router.replace(next && next.startsWith("/") ? next : dashboardHref(user.level));
+      router.replace(postLoginHref(user.level, next));
     }
   }, [loading, user, next, router]);
 

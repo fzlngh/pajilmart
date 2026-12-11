@@ -36,6 +36,13 @@ Ringkasan rencana pengujian dari PRD. Semua skenario kritis harus lulus sebelum 
 ## E2E POS
 `buka sesi → cari/scan produk → tunai & digital → kembalian → cetak struk → kas in/out → tutup sesi → selisih kas`.
 
+## Alur pickup (ambil di toko)
+1. Checkout pelanggan dengan `fulfillment_type = pickup` lalu bayar; `mark_order_paid` mengisi `pickup_token` berformat `PK-XXXXXXXX`.
+2. Admin membuka `/admin/orders` dan mengubah status `CONFIRMED → PROCESSING → READY_FOR_PICKUP`. Kode ambil baru muncul di halaman pesanan pelanggan setelah status `READY_FOR_PICKUP`.
+3. Kasir membuka `/kasir/struk`, mengisi kode pada panel **Verifikasi pengambilan pesanan**, lalu menekan **Verifikasi & selesaikan** (`POST /api/receipts/pickup`).
+4. Verifikasi yang berhasil mengubah order menjadi `COMPLETED`, menghapus token, dan menulis audit `order.pickup`.
+5. Kode yang sama tidak bisa dipakai dua kali; verifikasi saat status masih `CONFIRMED`/`PROCESSING` ditolak dengan pesan “Pesanan belum ditandai siap diambil”.
+
 ## Security
 - Rate limit login/register/reset.
 - IDOR pada endpoint order/address/receipt.
@@ -54,6 +61,14 @@ node scripts/cleanup-test-data.mjs # bersihkan akun/order/kupon/produk uji
 ```
 
 `api-smoke.mjs` memakai sesi admin lewat magic link Supabase (password admin asli tidak diubah), menguji katalog, keranjang, checkout + idempotency, invoice & webhook Xendit, struk, ulasan, refund, kasir/POS, dan RBAC. Data uji memakai email `@pajilatest.com` dan produk sementara agar katalog asli tidak habis.
+
+Untuk memverifikasi pemisahan halaman per peran (admin/kasir tidak bisa masuk halaman customer, dan sebaliknya) dengan browser sungguhan:
+
+```bash
+node scripts/route-guard-test.mjs   # butuh Chrome; set CHROME_PATH bila lokasinya berbeda
+```
+
+Tes ini membuat sesi admin/kasir/customer sementara, membuka halaman lewat Chrome headless, lalu memastikan setiap peran dialihkan ke area yang benar.
 
 ## Definition of Done
 - Acceptance criteria terpenuhi & direview owner.

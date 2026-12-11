@@ -183,8 +183,7 @@ export default function OrderDetailPage() {
   const showPickupToken =
     order.fulfillment_type === "pickup" &&
     Boolean(order.pickup_token) &&
-    order.payment_status === "PAID" &&
-    !["CANCELLED", "FAILED"].includes(order.order_status);
+    order.order_status === "READY_FOR_PICKUP";
   const address = order.shipping_address_snapshot;
 
   return (

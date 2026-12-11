@@ -257,6 +257,16 @@ export default function AdminOrdersPage() {
               </div>
             </div>
 
+            {str(pick(selected, "fulfillment_type", "fulfillmentType")) === "pickup" &&
+            str(pick(selected, "pickup_token", "pickupToken")) ? (
+              <div className="rounded-lg border border-dashed border-blue-300 bg-blue-50 p-3 text-center text-sm">
+                <p className="ds-muted text-xs">Kode ambil pelanggan</p>
+                <p className="mt-1 font-mono text-lg font-bold tracking-wider text-blue-800">
+                  {str(pick(selected, "pickup_token", "pickupToken"))}
+                </p>
+              </div>
+            ) : null}
+
             <div>
               <h3 className="ds-title mb-2 text-sm">Item pesanan</h3>
               {detailQuery.isFetching && items.length === 0 ? (

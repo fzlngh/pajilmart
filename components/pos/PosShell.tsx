@@ -11,10 +11,10 @@ import { canAccessArea, dashboardHref, ROLE_LABELS } from "@/lib/permissions";
 import { normalizeSession, POS_SESSION_KEY } from "@/components/pos/pos-shared";
 
 const NAV = [
-  { href: "/pos/terminal", label: "Terminal", icon: ScanLine },
-  { href: "/pos/transactions", label: "Transaksi", icon: ReceiptText },
-  { href: "/pos/receipts", label: "Struk", icon: Store },
-  { href: "/pos/session", label: "Sesi", icon: Settings2 },
+  { href: "/kasir/terminal", label: "Terminal", icon: ScanLine },
+  { href: "/kasir/transaksi", label: "Transaksi", icon: ReceiptText },
+  { href: "/kasir/struk", label: "Struk", icon: Store },
+  { href: "/kasir/sesi", label: "Sesi", icon: Settings2 },
 ] as const;
 
 interface PosShellProps {
@@ -77,7 +77,7 @@ export default function PosShell({ children, title, description, actions }: PosS
     <div className="min-h-screen bg-slate-50">
       <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
         <div className="mx-auto flex max-w-[1600px] flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3 lg:px-6">
-          <Link href="/pos/terminal" className="flex items-center gap-2">
+          <Link href="/kasir/terminal" className="flex items-center gap-2">
             <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-600 text-lg font-bold text-white">
               P
             </span>

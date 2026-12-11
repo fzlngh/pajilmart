@@ -14,7 +14,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { AlertTriangle, ShoppingCart } from "lucide-react";
+import { AlertTriangle, ShoppingCart, UserPlus } from "lucide-react";
 import { apiGet } from "@/lib/api";
 import { formatDate, formatRupiah } from "@/lib/calculations";
 import AdminShell from "@/components/admin/AdminShell";
@@ -72,6 +72,9 @@ export default function AdminDashboardPage() {
         description="Ringkasan performa toko dan aktivitas terbaru."
         actions={
           <>
+            <Link href="/admin/cashiers" className="ds-btn ds-btn-secondary ds-btn-sm">
+              <UserPlus className="h-4 w-4" aria-hidden="true" /> Manajemen Kasir
+            </Link>
             <div className="flex flex-wrap gap-1 rounded-lg border border-slate-200 bg-white p-1">
               {RANGES.map((item) => (
                 <button

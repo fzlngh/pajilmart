@@ -137,7 +137,7 @@ export default function AdminSessionsPage() {
               <div className="flex flex-wrap items-center gap-2">
                 <StatusBadge value={str(pick(sessionRecord, "status"), "-")} />
                 {str(pick(sessionRecord, "status")).toUpperCase() === "OPEN" ? (
-                  <Link className="ds-btn ds-btn-secondary ds-btn-sm" href="/pos/session">
+                  <Link className="ds-btn ds-btn-secondary ds-btn-sm" href="/kasir/sesi">
                     Buka terminal POS <ExternalLink className="h-3.5 w-3.5" />
                   </Link>
                 ) : null}

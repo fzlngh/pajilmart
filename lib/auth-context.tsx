@@ -118,18 +118,47 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     setAuthError(null);
     try {
-      const { error } = await supabase.auth.signInWithPassword({
+      const { data, error } = await supabase.auth.signInWithPassword({
         email: normalizedEmail,
         password,
       });
-      if (error) {
+      if (error || !data.user) {
         return { ok: false, message: "Email atau password tidak valid." };
       }
+
+      // Pastikan profil benar-benar ada dan aktif. Tanpa ini, login bisa
+      // "berhasil" di Supabase Auth tetapi aplikasi tidak bisa menentukan role,
+      // sehingga seolah-olah tidak terjadi apa-apa.
+      const { data: profile, error: profileError } = await supabase
+        .from("profiles")
+        .select("role, is_active")
+        .eq("id", data.user.id)
+        .maybeSingle();
+
+      if (profileError) {
+        await supabase.auth.signOut();
+        return { ok: false, message: "Gagal memuat profil akun. Coba lagi." };
+      }
+      if (!profile) {
+        await supabase.auth.signOut();
+        return {
+          ok: false,
+          message:
+            "Profil akun tidak ditemukan. Hubungi admin toko agar profil Anda dibuatkan.",
+        };
+      }
+      if (!profile.is_active) {
+        await supabase.auth.signOut();
+        return {
+          ok: false,
+          message: "Akun ini dinonaktifkan. Hubungi admin toko.",
+        };
+      }
+
+      return { ok: true };
     } catch {
       return { ok: false, message: "Gagal terhubung ke server. Coba lagi." };
     }
-
-    return { ok: true };
   }
 
   async function logout() {

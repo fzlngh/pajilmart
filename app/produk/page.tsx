@@ -6,7 +6,7 @@ export default function ProdukRedirect() {
     <RoleRedirect
       targets={{
         admin: "/admin/products",
-        kasir: "/pos/terminal",
+        kasir: "/kasir/terminal",
         user: "/products",
       }}
     />

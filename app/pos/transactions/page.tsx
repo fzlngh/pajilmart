@@ -193,7 +193,7 @@ export default function PosTransactionsPage() {
                     </td>
                     <td className="text-right">
                       <Link
-                        href={`/pos/receipts?order_id=${encodeURIComponent(tx.id)}`}
+                        href={`/kasir/struk?order_id=${encodeURIComponent(tx.id)}`}
                         className="ds-btn ds-btn-secondary ds-btn-sm"
                         aria-label={`Lihat struk ${tx.order_number}`}
                       >
