@@ -8,12 +8,16 @@ export const dynamic = "force-dynamic";
 
 export const runtime = "nodejs";
 
-export const GET = withRoute(async (_req: NextRequest) => {
-  const { data, error, count } = await getAnonClient()
+export const GET = withRoute(async (req: NextRequest) => {
+  const includeInactive = req.nextUrl.searchParams.get("active") === "false";
+  const client = includeInactive
+    ? (await authorize(req, "admin.products")).admin
+    : getAnonClient();
+  let query = client
     .from("categories")
-    .select("*", { count: "exact" })
-    .eq("is_active", true)
-    .order("name", { ascending: true });
+    .select("*", { count: "exact" });
+  if (!includeInactive) query = query.eq("is_active", true);
+  const { data, error, count } = await query.order("name", { ascending: true });
   if (error) throw new HttpError(error.message, 500);
 
   return ok({ items: data ?? [], total: count ?? 0 });
@@ -34,6 +38,7 @@ export const POST = withRoute(async (req: NextRequest) => {
     })
     .select("*")
     .single();
+  if (error?.code === "23505") throw new HttpError("Nama atau slug kategori sudah digunakan.", 409);
   if (error || !row) throw new HttpError(error?.message ?? "Failed to create category", 400);
 
   return ok(row, {}, 201);

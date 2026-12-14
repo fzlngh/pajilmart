@@ -57,6 +57,9 @@ export async function PATCH(request: NextRequest, { params }: RouteContext) {
         address_line: body.address_line,
         city: body.city,
         postal_code: body.postal_code,
+        location_place_id: body.location_place_id,
+        latitude: body.latitude,
+        longitude: body.longitude,
         is_default: body.is_default,
       })
       .eq("id", id)

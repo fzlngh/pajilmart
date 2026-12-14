@@ -38,7 +38,10 @@ Input divalidasi dengan Zod di server. Error memakai HTTP status yang sesuai (`4
 | GET | `/api/products/:id` | Public | Detail + varian + gambar |
 | POST | `/api/products` | Admin | Buat produk |
 | PATCH/DELETE | `/api/products/:id` | Admin | Ubah / arsipkan produk |
-| GET/POST | `/api/categories` | Public / Admin | Kategori |
+| GET | `/api/categories` | Public | Kategori aktif |
+| GET | `/api/categories?active=false` | Admin | Semua kategori |
+| POST | `/api/categories` | Admin | Tambah kategori |
+| PATCH | `/api/categories/:id` | Admin | Arsipkan kategori |
 | GET/POST | `/api/reviews` | Public / Customer | Ulasan produk |
 
 ## Cart & checkout
@@ -49,10 +52,13 @@ Input divalidasi dengan Zod di server. Error memakai HTTP status yang sesuai (`4
 | POST | `/api/cart/items` | Customer | Tambah item (dipakai UI) |
 | PATCH/DELETE | `/api/cart/items/:id` | Customer | Ubah qty / hapus |
 | POST | `/api/checkout/preview` | Customer | Hitung estimasi total (server) |
+| POST | `/api/checkout/shipping-quote` | Customer | Hitung jarak rute berkendara dan ongkir OpenStreetMap/OSRM |
+| GET | `/api/maps/search?q=...` | Customer / staff | Cari alamat menggunakan OpenStreetMap |
 | POST | `/api/checkout` | Customer | Buat order + reservasi stok (butuh `idempotency_key`) |
 | GET | `/api/orders` | Sesuai role | Daftar order (own / handled / all) |
 | GET | `/api/orders/:id` | Sesuai role | Detail order |
 | POST | `/api/orders/:id/cancel` | Authorized | Batalkan order belum dibayar |
+| POST | `/api/orders/:id/confirm-delivery` | Pemilik pesanan | Konfirmasi paket diterima setelah status `SHIPPED` |
 
 ## Pembayaran
 
@@ -96,6 +102,8 @@ Callback **tidak** memakai session user. Status dari browser/redirect tidak pern
 | GET/PATCH | `/api/admin/settings` | Public / Admin | Konfigurasi toko |
 | GET/POST | `/api/admin/coupons` | Admin | Kupon |
 | POST | `/api/admin/orders/:id/status` | Admin | Transisi status order |
+| GET | `/api/pos/shipping-approvals` | Kasir dengan sesi aktif | Daftar pengiriman yang menunggu persetujuan |
+| POST | `/api/pos/shipping-approvals/:id` | Kasir dengan sesi aktif | Isi jarak dan setujui ongkir pengiriman |
 
 ---
 

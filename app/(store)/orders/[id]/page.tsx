@@ -87,11 +87,20 @@ function timeline(order: OrderDetail): Array<{ label: string; done: boolean; not
     ["CONFIRMED", "PROCESSING", "READY_FOR_PICKUP", "SHIPPED", "DELIVERED", "COMPLETED"].includes(order.order_status);
   const processing = ["PROCESSING", "READY_FOR_PICKUP", "SHIPPED", "DELIVERED", "COMPLETED"].includes(order.order_status);
   const finished = ["DELIVERED", "COMPLETED"].includes(order.order_status);
+  const awaitingApproval = order.order_status === "PENDING_APPROVAL";
   return [
     { label: "Pesanan dibuat", done: true, note: formatDate(order.created_at) },
-    { label: cancelled ? "Pesanan dibatalkan" : "Pembayaran diterima", done: cancelled || paid },
+    {
+      label: awaitingApproval
+        ? "Menunggu persetujuan ongkir"
+        : cancelled
+          ? "Pesanan dibatalkan"
+          : "Pembayaran diterima",
+      done: cancelled || paid,
+      note: awaitingApproval ? "Admin sedang menetapkan ongkos kirim." : undefined,
+    },
     { label: order.fulfillment_type === "pickup" ? "Disiapkan toko" : "Dikirim", done: processing },
-    { label: order.fulfillment_type === "pickup" ? "Siap diambil" : "Terkirim", done: finished },
+    { label: order.fulfillment_type === "pickup" ? "Siap diambil" : "Dikonfirmasi diterima", done: finished },
   ];
 }
 
@@ -113,6 +122,9 @@ export default function OrderDetailPage() {
 
   const cancelMutation = useMutation({
     mutationFn: () => apiPost<unknown>(`/api/orders/${encodeURIComponent(orderId)}/cancel`, {}),
+  });
+  const confirmDeliveryMutation = useMutation({
+    mutationFn: () => apiPost<unknown>(`/api/orders/${encodeURIComponent(orderId)}/confirm-delivery`, {}),
   });
 
   async function handleRefresh() {
@@ -148,6 +160,21 @@ export default function OrderDetailPage() {
       setFeedback({ tone: "success", text: "Pesanan berhasil dibatalkan." });
     } catch (error) {
       setFeedback({ tone: "error", text: errorMessage(error, "Gagal membatalkan pesanan.") });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleConfirmDelivery() {
+    setBusy(true);
+    setFeedback(null);
+    try {
+      await confirmDeliveryMutation.mutateAsync();
+      await queryClient.invalidateQueries({ queryKey: ["orders"] });
+      await orderQuery.refetch();
+      setFeedback({ tone: "success", text: "Penerimaan paket berhasil dikonfirmasi. Pesanan selesai." });
+    } catch (error) {
+      setFeedback({ tone: "error", text: errorMessage(error, "Gagal mengonfirmasi penerimaan paket.") });
     } finally {
       setBusy(false);
     }
@@ -200,6 +227,13 @@ export default function OrderDetailPage() {
         />
 
         {feedback ? <div className="mb-4"><Notice tone={feedback.tone}>{feedback.text}</Notice></div> : null}
+        {order.order_status === "PENDING_APPROVAL" ? (
+          <div className="mb-4">
+            <Notice tone="info">
+              Pesanan sedang menunggu persetujuan ongkos kirim dari admin. Ongkir dan total final akan tampil di sini setelah disetujui, lalu pembayaran dapat dilakukan.
+            </Notice>
+          </div>
+        ) : null}
 
         <div className="ds-grid gap-6 lg:ds-grid-2">
           <div className="space-y-5">
@@ -220,7 +254,17 @@ export default function OrderDetailPage() {
                 <div className="flex justify-between text-slate-600"><span>Subtotal</span><span>{formatRupiah(order.subtotal)}</span></div>
                 {order.discount_total > 0 ? <div className="flex justify-between text-green-700"><span>Diskon</span><span>-{formatRupiah(order.discount_total)}</span></div> : null}
                 <div className="flex justify-between text-slate-600"><span>Pajak</span><span>{formatRupiah(order.tax_total)}</span></div>
-                <div className="flex justify-between text-slate-600"><span>Ongkir</span><span>{formatRupiah(order.shipping_cost)}</span></div>
+                <div className="flex justify-between text-slate-600">
+                  <span>Ongkir</span>
+                  <span>
+                    {order.order_status === "PENDING_APPROVAL" && order.shipping_cost <= 0
+                      ? "Menunggu persetujuan"
+                      : formatRupiah(order.shipping_cost)}
+                  </span>
+                </div>
+                {order.shipping_distance_km ? (
+                  <div className="flex justify-between text-slate-500"><span>Jarak pengiriman</span><span>{order.shipping_distance_km} km</span></div>
+                ) : null}
                 <div className="flex justify-between text-slate-600"><span>Biaya layanan</span><span>{formatRupiah(order.service_fee)}</span></div>
                 <div className="flex justify-between pt-2 text-base font-bold text-slate-900"><span>Total</span><span>{formatRupiah(order.grand_total)}</span></div>
               </div>
@@ -294,7 +338,20 @@ export default function OrderDetailPage() {
                   <FileText className="h-4 w-4" aria-hidden="true" /> Lihat struk
                 </Link>
               ) : null}
-              {order.order_status === "PENDING_PAYMENT" ? (
+              {order.fulfillment_type === "delivery" &&
+              order.order_status === "SHIPPED" &&
+              order.payment_status === "PAID" ? (
+                <button
+                  type="button"
+                  className="ds-btn ds-btn-primary w-full"
+                  onClick={() => void handleConfirmDelivery()}
+                  disabled={busy}
+                >
+                  <Check className="h-4 w-4" aria-hidden="true" />
+                  {busy ? "Memproses..." : "Paket sudah diterima"}
+                </button>
+              ) : null}
+              {["PENDING_APPROVAL", "PENDING_PAYMENT"].includes(order.order_status) ? (
                 cancelConfirm ? (
                   <div className="flex gap-2">
                     <button type="button" className="ds-btn ds-btn-danger flex-1" onClick={() => void handleCancel()} disabled={busy}>{busy ? "Membatalkan..." : "Ya, batalkan"}</button>

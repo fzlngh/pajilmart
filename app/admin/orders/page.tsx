@@ -2,9 +2,9 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
-import { Eye, XCircle } from "lucide-react";
+import { Eye, Truck, XCircle } from "lucide-react";
 import { apiGet, apiPost } from "@/lib/api";
-import { formatDate, formatRupiah } from "@/lib/calculations";
+import { estimateShippingCost, formatDate, formatRupiah } from "@/lib/calculations";
 import type { OrderStatus } from "@/lib/types";
 import AdminShell from "@/components/admin/AdminShell";
 import { asArray, asRecord, extractList, num, pick, str, type JsonRecord } from "@/components/admin/data";
@@ -44,6 +44,8 @@ export default function AdminOrdersPage() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [cancelId, setCancelId] = useState<string | null>(null);
   const [nextStatus, setNextStatus] = useState("");
+  const [shippingDistance, setShippingDistance] = useState("1");
+  const [shippingError, setShippingError] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ message: string; tone: "success" | "error" } | null>(null);
 
   const ordersQuery = useQuery({
@@ -66,6 +68,11 @@ export default function AdminOrdersPage() {
   }, [orders, statusFilter, channelFilter, dateFrom, dateTo]);
 
   const selected = orders.find((row) => str(pick(row, "id")) === selectedId) ?? null;
+  const selectedIsDelivery =
+    str(pick(selected ?? {}, "fulfillment_type", "fulfillmentType")) === "delivery";
+  const selectedNextStatuses = NEXT_STATUSES[statusOf(selected ?? {})]?.filter((status) =>
+    selectedIsDelivery ? status !== "DELIVERED" && status !== "COMPLETED" : status !== "SHIPPED"
+  );
   const detailQuery = useQuery({
     queryKey: ["admin", "order-detail", selectedId],
     queryFn: () => apiGet<unknown>(`/api/orders/${selectedId}`),
@@ -77,10 +84,16 @@ export default function AdminOrdersPage() {
     : [];
   const inlineItems = selected ? asArray(pick(selected, "order_items", "items")) : [];
   const items = inlineItems.length > 0 ? inlineItems : detailItems;
+  const totalShippingItems = items.reduce(
+    (sum, item) => sum + num(pick(item, "quantity", "qty"), 0),
+    0
+  );
+  const distanceValue = Number(shippingDistance);
+  const calculatedShipping = estimateShippingCost(distanceValue, totalShippingItems);
 
   const statusMutation = useMutation({
     mutationFn: ({ id, status }: { id: string; status: OrderStatus }) =>
-      apiPost<unknown>(`/api/admin/orders/${id}/status`, { status }),
+      apiPost<unknown>(`/api/admin/orders/${id}/status`, { order_id: id, order_status: status }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["admin", "orders"] });
       void queryClient.invalidateQueries({ queryKey: ["admin", "reports"] });
@@ -88,6 +101,18 @@ export default function AdminOrdersPage() {
       setNotice({ message: "Status pesanan berhasil diperbarui.", tone: "success" });
     },
     onError: (error) => setNotice({ message: errorMessage(error), tone: "error" }),
+  });
+
+  const shippingMutation = useMutation({
+    mutationFn: ({ id, distance }: { id: string; distance: number }) =>
+      apiPost<unknown>(`/api/admin/orders/${id}/shipping`, { distance_km: distance }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["admin", "orders"] });
+      void queryClient.invalidateQueries({ queryKey: ["admin", "reports"] });
+      setSelectedId(null);
+      setNotice({ message: "Ongkir dihitung dan pengiriman disetujui. Pelanggan dapat melanjutkan pembayaran.", tone: "success" });
+    },
+    onError: (error) => setShippingError(errorMessage(error)),
   });
 
   const cancelMutation = useMutation({
@@ -104,6 +129,20 @@ export default function AdminOrdersPage() {
   function openDetail(row: JsonRecord) {
     setSelectedId(str(pick(row, "id")));
     setNextStatus("");
+    const savedDistance = num(pick(row, "shipping_distance_km", "shippingDistanceKm"), 0);
+    setShippingDistance(savedDistance > 0 ? String(savedDistance) : "1");
+    setShippingError(null);
+  }
+
+  function handleApproveShipping() {
+    if (!selected) return;
+    const distance = Number(shippingDistance);
+    if (!Number.isFinite(distance) || distance <= 0 || distance > 1000) {
+      setShippingError("Jarak pengiriman tidak valid (lebih dari 0 dan maksimal 1000 km).");
+      return;
+    }
+    setShippingError(null);
+    shippingMutation.mutate({ id: str(pick(selected, "id")), distance });
   }
 
   function handleStatusUpdate() {
@@ -124,7 +163,7 @@ export default function AdminOrdersPage() {
             <select className="ds-select" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
               <option value="">Semua status</option>
               {[
-                "PENDING_PAYMENT", "CONFIRMED", "PROCESSING", "READY_FOR_PICKUP",
+                "PENDING_APPROVAL", "PENDING_PAYMENT", "CONFIRMED", "PROCESSING", "READY_FOR_PICKUP",
                 "SHIPPED", "DELIVERED", "COMPLETED", "CANCELLED", "FAILED",
                 "RETURN_REQUESTED", "RETURNED",
               ].map((status) => <option key={status} value={status}>{status}</option>)}
@@ -224,14 +263,14 @@ export default function AdminOrdersPage() {
         title={`Detail ${selected ? str(pick(selected, "order_number"), "pesanan") : "pesanan"}`}
         maxWidth="max-w-3xl"
         footer={
-          selected && NEXT_STATUSES[statusOf(selected)]?.length ? (
+          selected && selectedNextStatuses?.length ? (
             <>
               <button className="ds-btn ds-btn-secondary" onClick={() => setSelectedId(null)} disabled={statusMutation.isPending}>
                 Tutup
               </button>
               <select className="ds-select max-w-xs" value={nextStatus} onChange={(e) => setNextStatus(e.target.value)}>
                 <option value="">Pilih status berikutnya</option>
-                {NEXT_STATUSES[statusOf(selected)]?.map((status) => (
+                {selectedNextStatuses.map((status) => (
                   <option key={status} value={status}>{status}</option>
                 ))}
               </select>
@@ -267,6 +306,55 @@ export default function AdminOrdersPage() {
               </div>
             ) : null}
 
+            {statusOf(selected) === "PENDING_APPROVAL" ? (
+              <div className="rounded-lg border border-amber-200 bg-amber-50 p-4">
+                <div className="flex items-center gap-2">
+                  <Truck className="h-5 w-5 text-amber-700" aria-hidden="true" />
+                  <h3 className="text-sm font-bold text-amber-900">Persetujuan pengiriman</h3>
+                </div>
+                <p className="mt-1 text-sm text-amber-800">
+                  Masukkan jarak pengiriman. Ongkir dihitung otomatis dari jarak dan jumlah barang,
+                  lalu pelanggan dapat melanjutkan pembayaran.
+                </p>
+                <div className="mt-3 flex flex-wrap items-end gap-2">
+                  <label className="min-w-[180px] flex-1">
+                    <span className="ds-label">Jarak pengiriman (km)</span>
+                    <input
+                      type="number"
+                      min={0.1}
+                      max={1000}
+                      step={0.1}
+                      className="ds-input"
+                      value={shippingDistance}
+                      onChange={(event) => setShippingDistance(event.target.value)}
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    className="ds-btn ds-btn-primary"
+                    onClick={handleApproveShipping}
+                    disabled={shippingMutation.isPending}
+                  >
+                    <Truck className="h-4 w-4" />
+                    {shippingMutation.isPending ? "Menyetujui..." : "Setujui & tagih"}
+                  </button>
+                </div>
+                <div className="mt-2 rounded-lg bg-white/70 px-3 py-2 text-xs text-amber-900">
+                  <p>
+                    Ongkir: <span className="font-bold">{formatRupiah(calculatedShipping)}</span>
+                    {" "}untuk {totalShippingItems} barang, {distanceValue > 0 ? Math.max(1, Math.ceil(distanceValue)) : 0} km.
+                  </p>
+                  <p className="mt-1">
+                    1 km pertama Rp5.000 · tiap 1 km berikutnya +Rp5.000 · tiap 5 barang berikutnya +Rp10.000.
+                    Kupon gratis ongkir membuat ongkir final Rp0.
+                  </p>
+                </div>
+                {shippingError ? (
+                  <p role="alert" className="mt-2 text-sm text-red-700">{shippingError}</p>
+                ) : null}
+              </div>
+            ) : null}
+
             <div>
               <h3 className="ds-title mb-2 text-sm">Item pesanan</h3>
               {detailQuery.isFetching && items.length === 0 ? (
@@ -299,6 +387,9 @@ export default function AdminOrdersPage() {
               <div className="flex justify-between"><span className="ds-muted">Subtotal</span><span>{formatRupiah(num(pick(selected, "subtotal"), 0))}</span></div>
               <div className="flex justify-between"><span className="ds-muted">Diskon</span><span>-{formatRupiah(num(pick(selected, "discount_total"), 0))}</span></div>
               <div className="flex justify-between"><span className="ds-muted">Pajak</span><span>{formatRupiah(num(pick(selected, "tax_total"), 0))}</span></div>
+              {num(pick(selected, "shipping_distance_km"), 0) > 0 ? (
+                <div className="flex justify-between"><span className="ds-muted">Jarak</span><span>{num(pick(selected, "shipping_distance_km"), 0)} km</span></div>
+              ) : null}
               <div className="flex justify-between"><span className="ds-muted">Ongkir</span><span>{formatRupiah(num(pick(selected, "shipping_cost"), 0))}</span></div>
               <div className="flex justify-between"><span className="ds-muted">Biaya layanan</span><span>{formatRupiah(num(pick(selected, "service_fee"), 0))}</span></div>
               <div className="flex justify-between border-t border-slate-200 pt-2 font-bold">

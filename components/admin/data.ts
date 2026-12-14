@@ -77,6 +77,7 @@ export function extractRecord(raw: unknown, ...keys: string[]): JsonRecord {
 // ---------- Products ----------
 export interface AdminProduct {
   id: number | string;
+  category_id: string | null;
   nama: string;
   harga: number;
   stok: number;
@@ -93,6 +94,7 @@ export interface AdminProduct {
 export function parseProduct(row: JsonRecord): AdminProduct {
   return {
     id: num(pick(row, "id", "product_id"), 0),
+    category_id: str(pick(row, "category_id")) || null,
     nama: str(pick(row, "nama", "name", "product_name"), "Produk"),
     harga: num(pick(row, "harga", "price"), 0),
     stok: num(pick(row, "stok", "stock", "on_hand"), 0),

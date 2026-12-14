@@ -43,6 +43,25 @@ Ringkasan rencana pengujian dari PRD. Semua skenario kritis harus lulus sebelum 
 4. Verifikasi yang berhasil mengubah order menjadi `COMPLETED`, menghapus token, dan menulis audit `order.pickup`.
 5. Kode yang sama tidak bisa dipakai dua kali; verifikasi saat status masih `CONFIRMED`/`PROCESSING` ditolak dengan pesan “Pesanan belum ditandai siap diambil”.
 
+## Alur pengiriman OpenStreetMap
+
+1. Tidak perlu API key. Pencarian alamat memakai Nominatim dan jarak rute berkendara memakai OSRM.
+2. Admin buka **Pengaturan**, cari alamat toko, pilih hasil OpenStreetMap, lalu simpan titik asal.
+3. Pelanggan pilih atau simpan alamat dengan mencari dan memilih hasil OpenStreetMap. Alamat lama tanpa koordinat perlu dipilih ulang.
+4. Di checkout delivery, pastikan jarak rute berkendara dan ongkir muncul sebelum membuat order. Ongkir memakai jarak OSRM dan rumus jarak/jumlah barang; kupon gratis ongkir tetap berlaku.
+5. Checkout menghitung ulang rute di server, membuat order berstatus `PENDING_PAYMENT`, lalu pelanggan membayar Xendit.
+6. Admin memperbarui status order delivery `PROCESSING → SHIPPED` ketika paket diserahkan untuk dikirim.
+7. Login sebagai pemilik order, buka detail pesanan berstatus `SHIPPED` dan pembayaran `PAID`, lalu pilih **Paket sudah diterima**. Status menjadi `COMPLETED`; user lain atau order yang belum dikirim harus ditolak.
+8. Uji ketika layanan pencarian/rute tidak tersedia, dengan alamat lama tanpa koordinat, kupon ongkir, alamat di luar jangkauan, serta rute yang tidak ditemukan; checkout harus menampilkan error dan tidak membuat order yang bisa dibayar. Layanan publik gratis tidak memberikan SLA dan bisa membatasi permintaan.
+
+## Produk dan kategori admin
+
+1. Buka `/admin/categories`, tambah kategori, lalu pastikan kategori tampil di daftar.
+2. Buka `/admin/products` → **Tambah produk**. Kategori dipilih dari dropdown kategori aktif; produk tidak dapat disimpan tanpa nama, harga, dan kategori.
+3. Tambahkan produk dengan nama yang sama (termasuk beda kapitalisasi atau spasi di tepi), lalu pastikan ditolak dengan pesan nama sudah digunakan. Uji juga saat mengubah nama produk.
+4. Arsipkan kategori dan pastikan kategori itu tidak bisa dipilih untuk produk baru.
+5. Terapkan `supabase/migrations/012_unique_product_names.sql` sebelum menguji batasan nama unik. Migration sengaja berhenti jika database sudah memiliki duplikat nama; rapikan duplikat yang ada sebelum menjalankannya.
+
 ## Security
 - Rate limit login/register/reset.
 - IDOR pada endpoint order/address/receipt.
@@ -56,7 +75,7 @@ Dengan dev server berjalan di `http://localhost:3000` dan `.env.local` terisi:
 
 ```bash
 set -a && source .env.local && set +a
-node scripts/api-smoke.mjs        # 73 skenario API end-to-end
+node scripts/api-smoke.mjs        # seluruh skenario API end-to-end (termasuk pickup & persetujuan ongkir)
 node scripts/cleanup-test-data.mjs # bersihkan akun/order/kupon/produk uji
 ```
 

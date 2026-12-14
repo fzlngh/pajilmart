@@ -6,7 +6,7 @@ export default function PesananMasukRedirect() {
     <RoleRedirect
       targets={{
         admin: "/admin/orders",
-        kasir: "/kasir/transaksi",
+        kasir: "/kasir/pengiriman",
         user: "/orders",
       }}
     />

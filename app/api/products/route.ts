@@ -84,6 +84,9 @@ export const POST = withRoute(async (req: NextRequest) => {
     .insert(payload)
     .select("*")
     .single();
+  if (error?.code === "23505" && error.message.includes("products_nama_unique_idx")) {
+    throw new HttpError("Nama produk sudah digunakan. Gunakan nama yang berbeda.", 409);
+  }
   if (error || !row) throw new HttpError(error?.message ?? "Failed to create product", 400);
 
   // The DB trigger also ensures this row; upsert is idempotent if the trigger ran first.

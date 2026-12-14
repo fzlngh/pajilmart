@@ -4,7 +4,7 @@ import { useEffect, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import { LogOut, ReceiptText, ScanLine, Settings2, Store } from "lucide-react";
+import { LogOut, ReceiptText, ScanLine, Settings2, Store, Truck } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
 import { apiGet } from "@/lib/api";
 import { canAccessArea, dashboardHref, ROLE_LABELS } from "@/lib/permissions";
@@ -13,6 +13,7 @@ import { normalizeSession, POS_SESSION_KEY } from "@/components/pos/pos-shared";
 const NAV = [
   { href: "/kasir/terminal", label: "Terminal", icon: ScanLine },
   { href: "/kasir/transaksi", label: "Transaksi", icon: ReceiptText },
+  { href: "/kasir/pengiriman", label: "Pengiriman", icon: Truck },
   { href: "/kasir/struk", label: "Struk", icon: Store },
   { href: "/kasir/sesi", label: "Sesi", icon: Settings2 },
 ] as const;
@@ -50,6 +51,20 @@ export default function PosShell({ children, title, description, actions }: PosS
 
   const session = normalizeSession(sessionQuery.data);
   const isOpen = session?.status === "OPEN";
+  const shippingQuery = useQuery({
+    queryKey: ["pos", "shipping-approvals"],
+    queryFn: () => apiGet<unknown>("/api/pos/shipping-approvals"),
+    enabled: allowed && isOpen,
+    refetchInterval: 30_000,
+    retry: 1,
+  });
+  const shippingRows =
+    shippingQuery.data &&
+    typeof shippingQuery.data === "object" &&
+    "items" in shippingQuery.data &&
+    Array.isArray(shippingQuery.data.items)
+      ? shippingQuery.data.items
+      : [];
   const sessionLabel = sessionQuery.isLoading
     ? "Memuat sesi..."
     : sessionQuery.isError
@@ -88,6 +103,7 @@ export default function PosShell({ children, title, description, actions }: PosS
             {NAV.map((item) => {
               const active = pathname?.startsWith(item.href) ?? false;
               const Icon = item.icon;
+              const isShippingLink = item.href === "/kasir/pengiriman";
               return (
                 <Link
                   key={item.href}
@@ -101,6 +117,14 @@ export default function PosShell({ children, title, description, actions }: PosS
                 >
                   <Icon className="h-4 w-4" />
                   {item.label}
+                  {isShippingLink && shippingRows.length > 0 ? (
+                    <span
+                      className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-bold text-red-700"
+                      aria-label={`${shippingRows.length} pesanan pengiriman menunggu`}
+                    >
+                      {shippingRows.length}
+                    </span>
+                  ) : null}
                 </Link>
               );
             })}

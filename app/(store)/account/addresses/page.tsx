@@ -8,6 +8,7 @@ import { MapPin, Pencil, Trash2 } from "lucide-react";
 import { apiFetch, apiGet, apiPost } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import type { AddressRow } from "@/lib/types";
+import { AddressSearchInput, type AddressSearchSelection } from "@/components/store/AddressSearchInput";
 import { StoreHeader } from "@/components/store/StoreHeader";
 import { EmptyState, ErrorBox, Notice, PageHeading, SkeletonRows } from "@/components/store/ui";
 import { asAddressList, errorMessage } from "@/components/store/utils";
@@ -19,6 +20,9 @@ interface AddressForm {
   address_line: string;
   city: string;
   postal_code: string;
+  location_place_id: string | null;
+  latitude: number | null;
+  longitude: number | null;
   is_default: boolean;
 }
 
@@ -29,6 +33,9 @@ const EMPTY_FORM: AddressForm = {
   address_line: "",
   city: "",
   postal_code: "",
+  location_place_id: null,
+  latitude: null,
+  longitude: null,
   is_default: false,
 };
 
@@ -38,6 +45,9 @@ function validate(form: AddressForm): string | null {
   if (!form.recipient_name.trim()) return "Nama penerima wajib diisi.";
   if (form.phone.trim().length < 6) return "Nomor telepon minimal 6 karakter.";
   if (form.address_line.trim().length < 5) return "Alamat lengkap minimal 5 karakter.";
+  if (!form.location_place_id || form.latitude === null || form.longitude === null) {
+    return "Pilih alamat dari hasil pencarian OpenStreetMap.";
+  }
   if (form.city.trim().length < 2) return "Kota wajib diisi.";
   return null;
 }
@@ -78,6 +88,9 @@ export default function AddressesPage() {
         address_line: form.address_line.trim(),
         city: form.city.trim(),
         postal_code: form.postal_code.trim(),
+        location_place_id: form.location_place_id,
+        latitude: form.latitude,
+        longitude: form.longitude,
         is_default: form.is_default,
       };
       return editingId
@@ -133,6 +146,9 @@ export default function AddressesPage() {
       address_line: address.address_line,
       city: address.city,
       postal_code: address.postal_code ?? "",
+      location_place_id: address.location_place_id ?? null,
+      latitude: address.latitude ?? null,
+      longitude: address.longitude ?? null,
       is_default: address.is_default,
     });
     setFormOpen(true);
@@ -152,6 +168,18 @@ export default function AddressesPage() {
 
   function setField<K extends keyof AddressForm>(key: K, value: AddressForm[K]) {
     setForm((prev) => ({ ...prev, [key]: value }));
+  }
+
+  function selectPlace(place: AddressSearchSelection) {
+    setForm((current) => ({
+      ...current,
+      address_line: place.address,
+      city: place.city || current.city,
+      postal_code: place.postal_code || current.postal_code,
+      location_place_id: place.place_id,
+      latitude: place.latitude,
+      longitude: place.longitude,
+    }));
   }
 
   return (
@@ -209,10 +237,22 @@ export default function AddressesPage() {
                 <input id="city" className="ds-input" value={form.city} maxLength={100} onChange={(e) => setField("city", e.target.value)} />
               </div>
             </div>
-            <div>
-              <label className="ds-label" htmlFor="address_line">Alamat lengkap</label>
-              <textarea id="address_line" className="ds-input" rows={3} value={form.address_line} maxLength={300} onChange={(e) => setField("address_line", e.target.value)} />
-            </div>
+            <AddressSearchInput
+              id="address_line"
+              label="Cari alamat"
+              value={form.address_line}
+              onChange={(address) =>
+                setForm((current) => ({
+                  ...current,
+                  address_line: address,
+                  location_place_id: null,
+                  latitude: null,
+                  longitude: null,
+                }))
+              }
+              onSelect={selectPlace}
+              required
+            />
             <div className="max-w-xs">
               <label className="ds-label" htmlFor="postal">Kode pos</label>
               <input id="postal" className="ds-input" inputMode="numeric" value={form.postal_code} maxLength={20} onChange={(e) => setField("postal_code", e.target.value)} />

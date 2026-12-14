@@ -349,6 +349,94 @@ async function main() {
   await expect("GET /api/orders", "GET", "/api/orders?limit=10", userTok);
   await expect("GET /api/orders/[id]", "GET", `/api/orders/${orderId}`, userTok);
 
+  // ---------- delivery shipping approval ----------
+  const deliveryAddress = await expect(
+    "POST /api/account/addresses (delivery)",
+    "POST",
+    "/api/account/addresses",
+    userTok,
+    {
+      label: "Kirim",
+      recipient_name: "IT Customer",
+      phone: "081234567890",
+      address_line: "Jl. Pengiriman No. 2",
+      city: "Bandung",
+      postal_code: "40112",
+      is_default: false,
+    },
+    { allow: [200, 201] }
+  );
+  const deliveryAddressId = deliveryAddress.json?.data?.id;
+  if (deliveryAddressId) {
+    const deliveryOrder = await expect(
+      "POST /api/checkout (delivery)",
+      "POST",
+      "/api/checkout",
+      userTok,
+      {
+        items: [{ product_id: productId, variant_id: null, quantity: 1 }],
+        fulfillment_type: "delivery",
+        address_id: deliveryAddressId,
+        coupon_code: null,
+        idempotency_key: `it_${suffix}_delivery`,
+        notes: "Uji ongkir",
+      },
+      { allow: [200, 201] }
+    );
+    const deliveryOrderId = deliveryOrder.json?.data?.order_id;
+    if (deliveryOrderId) {
+      await expect(
+        "GET /api/orders/[id] (delivery pending approval)",
+        "GET",
+        `/api/orders/${deliveryOrderId}`,
+        userTok,
+        undefined,
+        { check: (r) => r.json?.data?.order_status === "PENDING_APPROVAL" }
+      );
+      await expect(
+        "POST /api/admin/orders/[id]/shipping",
+        "POST",
+        `/api/admin/orders/${deliveryOrderId}/shipping`,
+        adminTok,
+        { distance_km: 2.2 },
+        {
+          allow: [200, 201],
+          check: (r) =>
+            r.json?.data?.status === "PENDING_PAYMENT" &&
+            Number(r.json?.data?.shipping_distance_km) === 2.2 &&
+            Number(r.json?.data?.shipping_cost) === 10000,
+        }
+      );
+      await expect(
+        "GET /api/orders/[id] (delivery approved)",
+        "GET",
+        `/api/orders/${deliveryOrderId}`,
+        userTok,
+        undefined,
+        {
+          check: (r) =>
+            r.json?.data?.order_status === "PENDING_PAYMENT" &&
+            Number(r.json?.data?.shipping_cost) === 10000,
+        }
+      );
+      await expect(
+        "POST /api/orders/[id]/cancel (delivery)",
+        "POST",
+        `/api/orders/${deliveryOrderId}/cancel`,
+        userTok,
+        { reason: "Uji ongkir selesai" }
+      );
+    }
+    await expect(
+      "DELETE /api/account/addresses/[id] (delivery)",
+      "DELETE",
+      `/api/account/addresses/${deliveryAddressId}`,
+      userTok,
+      undefined,
+      { allow: [200, 204] }
+    );
+  }
+
   // ---------- payment ----------
   await expect(
     "POST /api/payments/create",

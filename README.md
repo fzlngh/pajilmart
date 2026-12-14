@@ -46,8 +46,15 @@ Buat project Supabase, lalu jalankan SQL berikut **berurutan** di SQL Editor:
 8. `supabase/migrations/007_cart_uniqueness.sql` — gabungkan baris cart duplikat dan tegakkan satu baris per produk/varian, termasuk produk tanpa varian.
 9. `supabase/migrations/008_allow_db_admin_profile_changes.sql` — izinkan SQL Editor/Table Editor Supabase (sesi `postgres`) mengubah `role`/`is_active` profil. Tanpa ini, perubahan role lewat database dikembalikan ke nilai lama oleh trigger pengunci.
 10. `supabase/migrations/009_pickup_token_flow.sql` — kode ambil (`pickup_token`) dibuat otomatis saat pembayaran pesanan pickup, dan verifikasi kode hanya menyelesaikan pesanan yang sudah berstatus `READY_FOR_PICKUP`.
+11. `supabase/migrations/010_delivery_shipping_approval.sql` — dasar status pesanan delivery.
+12. `supabase/migrations/011_distance_based_shipping.sql` — rumus ongkir jarak dan jumlah barang.
+13. `supabase/migrations/012_unique_product_names.sql` — cegah nama produk duplikat tanpa mengubah primary key numerik yang dipakai relasi produk lain.
+14. `supabase/migrations/013_google_maps_delivery.sql` — koordinat alamat, ongkir rute, dan konfirmasi paket oleh pelanggan.
+15. `supabase/migrations/014_openstreetmap_location_reference.sql` — ganti referensi alamat Google menjadi referensi penyedia peta generik.
 
 Seluruh file aman dijalankan ulang. Migration 001 mengarsipkan tabel `orders`/`order_items` lama menjadi `legacy_orders`/`legacy_order_items` untuk keperluan audit, lalu membuat tabel `orders`/`order_items` baru sesuai PRD.
+
+Untuk ongkir otomatis tidak diperlukan API key. Cari dan pilih alamat asal toko melalui OpenStreetMap pada **Admin → Pengaturan**. Pencarian memakai layanan publik Nominatim dan rute memakai OSRM; layanan gratis publik dapat membatasi permintaan dan tidak menyediakan SLA.
 
 ### 2. Bootstrap admin
 
@@ -186,7 +193,7 @@ Transisi divalidasi di RPC `update_order_status`; tidak boleh mundur sembarangan
 ## Status implementasi
 
 Seluruh modul PRD sudah ada dan lolos `tsc --noEmit` serta `next build`:
-database/RPC (migrations 001–009), library bersama, API (customer, admin, POS, callback Xendit),
+database/RPC (migrations 001–011), library bersama, API (customer, admin, POS, callback Xendit),
 UI store (`/`, `/products`, `/cart`, `/checkout`, `/orders`, `/account/*`, `/receipt/[token]`),
 UI admin (`/admin/*`) dan UI kasir (`/kasir/*`, alias kompatibilitas `/pos/*`). Login mengarahkan ke area sesuai role
 (`dashboardHref`). Halaman legacy (`/produk`, `/transaksi`, `/belanja`, dst.) masih dipertahankan.

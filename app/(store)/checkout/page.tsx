@@ -10,6 +10,7 @@ import { useAuth } from "@/lib/auth-context";
 import { formatRupiah } from "@/lib/calculations";
 import type { AddressRow, CartItemInput, CheckoutPreview, FulfillmentType, StoreSettings } from "@/lib/types";
 import { StoreHeader } from "@/components/store/StoreHeader";
+import { AddressSearchInput, type AddressSearchSelection } from "@/components/store/AddressSearchInput";
 import { ErrorBox, Notice, PageHeading, SkeletonRows } from "@/components/store/ui";
 import { payOrder } from "@/components/store/payment";
 import { asAddressList, asArray, errorMessage, isRecord, pickId, pickString, toNumber } from "@/components/store/utils";
@@ -21,6 +22,9 @@ interface AddressForm {
   address_line: string;
   city: string;
   postal_code: string;
+  location_place_id: string | null;
+  latitude: number | null;
+  longitude: number | null;
   is_default: boolean;
 }
 
@@ -31,8 +35,29 @@ const EMPTY_ADDRESS: AddressForm = {
   address_line: "",
   city: "",
   postal_code: "",
+  location_place_id: null,
+  latitude: null,
+  longitude: null,
   is_default: false,
 };
+
+interface DeliveryQuote {
+  distance_km: number;
+  shipping_cost: number;
+  duration: string | null;
+}
+
+function toDeliveryQuote(value: unknown): DeliveryQuote | null {
+  if (!isRecord(value)) return null;
+  const raw = isRecord(value.quote) ? value.quote : value;
+  const distance = toNumber(raw.distance_km);
+  if (distance <= 0) return null;
+  return {
+    distance_km: distance,
+    shipping_cost: toNumber(raw.shipping_cost),
+    duration: typeof raw.duration === "string" ? raw.duration : null,
+  };
+}
 
 function toPreview(value: unknown): CheckoutPreview | null {
   if (!isRecord(value)) return null;
@@ -191,6 +216,38 @@ export default function CheckoutPage() {
     },
   });
 
+  const shippingQuoteQuery = useQuery({
+    queryKey: ["checkout-shipping-quote", selectedAddressId, cartItems, coupon.trim()],
+    queryFn: () =>
+      apiPost<unknown>("/api/checkout/shipping-quote", {
+        address_id: selectedAddressId,
+        items: cartItems,
+        coupon_code: coupon.trim() || null,
+      }).then((response) => {
+        const quote = toDeliveryQuote(response);
+        if (!quote) throw new Error("Respons ongkir tidak valid.");
+        return quote;
+      }),
+    enabled:
+      Boolean(user) &&
+      fulfillment === "delivery" &&
+      Boolean(selectedAddressId) &&
+      cartItems.length > 0 &&
+      cartQuery.isSuccess,
+    staleTime: 30_000,
+  });
+  const deliveryQuote = shippingQuoteQuery.data;
+  const finalPreview =
+    fulfillment === "delivery"
+      ? preview && deliveryQuote
+        ? {
+          ...preview,
+          shipping_cost: deliveryQuote.shipping_cost,
+          grand_total: preview.grand_total - preview.shipping_cost + deliveryQuote.shipping_cost,
+        }
+        : null
+      : preview;
+
   const checkoutMutation = useMutation({
     mutationFn: () => {
       if (!idempotencyKey.current) idempotencyKey.current = newIdempotencyKey("checkout");
@@ -209,6 +266,10 @@ export default function CheckoutPage() {
       setPayError(null);
       void queryClient.invalidateQueries({ queryKey: ["cart"] });
       void queryClient.invalidateQueries({ queryKey: ["orders"] });
+      if (fulfillment === "delivery") {
+        router.push(`/orders/${encodeURIComponent(id)}`);
+        return;
+      }
       void handlePay(id);
     },
   });
@@ -223,6 +284,18 @@ export default function CheckoutPage() {
     } finally {
       setPaying(false);
     }
+  }
+
+  function applyAddressPlace(place: AddressSearchSelection) {
+    setAddressForm((current) => ({
+      ...current,
+      address_line: place.address,
+      city: place.city || current.city,
+      postal_code: place.postal_code || current.postal_code,
+      location_place_id: place.place_id,
+      latitude: place.latitude,
+      longitude: place.longitude,
+    }));
   }
 
   if (loading) {
@@ -329,6 +402,16 @@ export default function CheckoutPage() {
                   <button type="button" className="ds-btn ds-btn-secondary ds-btn-sm" onClick={() => setShowAddressForm((open) => !open)}>
                     {showAddressForm ? "Tutup formulir" : "+ Tambah alamat baru"}
                   </button>
+                  <Link href="/account/addresses" className="ml-3 text-sm font-medium text-blue-700 hover:underline">
+                    Kelola alamat tersimpan
+                  </Link>
+                  {shippingQuoteQuery.isError ? (
+                    <div className="mt-3">
+                      <Notice tone="error">
+                        {errorMessage(shippingQuoteQuery.error, "Ongkir tidak dapat dihitung. Periksa alamat dan pengaturan lokasi toko.")}
+                      </Notice>
+                    </div>
+                  ) : null}
                   {formError ? <Notice tone="error">{formError}</Notice> : null}
                   {addressMutation.isError ? <Notice tone="error">{errorMessage(addressMutation.error, "Gagal menyimpan alamat.")}</Notice> : null}
 
@@ -337,8 +420,8 @@ export default function CheckoutPage() {
                       className="space-y-3 rounded-xl bg-slate-50 p-3"
                       onSubmit={(event) => {
                         event.preventDefault();
-                        if (!addressForm.label.trim() || !addressForm.recipient_name.trim() || !addressForm.address_line.trim() || !addressForm.city.trim()) {
-                          setFormError("Lengkapi label, nama penerima, alamat, dan kota.");
+                        if (!addressForm.label.trim() || !addressForm.recipient_name.trim() || !addressForm.address_line.trim() || !addressForm.city.trim() || !addressForm.location_place_id || addressForm.latitude === null || addressForm.longitude === null) {
+                          setFormError("Lengkapi data penerima dan pilih hasil pencarian OpenStreetMap.");
                           return;
                         }
                         setFormError(null);
@@ -352,7 +435,22 @@ export default function CheckoutPage() {
                         <label><span className="ds-label">Kota</span><input className="ds-input" value={addressForm.city} onChange={(e) => setAddressForm({ ...addressForm, city: e.target.value })} /></label>
                         <label><span className="ds-label">Kode pos</span><input className="ds-input" value={addressForm.postal_code} onChange={(e) => setAddressForm({ ...addressForm, postal_code: e.target.value })} /></label>
                       </div>
-                      <label><span className="ds-label">Alamat lengkap</span><textarea className="ds-textarea" value={addressForm.address_line} onChange={(e) => setAddressForm({ ...addressForm, address_line: e.target.value })} rows={2} /></label>
+                      <AddressSearchInput
+                        id="checkout-address"
+                        label="Cari alamat"
+                        value={addressForm.address_line}
+                        onChange={(address) =>
+                          setAddressForm((current) => ({
+                            ...current,
+                            address_line: address,
+                            location_place_id: null,
+                            latitude: null,
+                            longitude: null,
+                          }))
+                        }
+                        onSelect={applyAddressPlace}
+                        required
+                      />
                       <label className="flex items-center gap-2 text-sm text-slate-700">
                         <input type="checkbox" checked={addressForm.is_default} onChange={(e) => setAddressForm({ ...addressForm, is_default: e.target.checked })} />
                         Jadikan alamat utama
@@ -406,29 +504,57 @@ export default function CheckoutPage() {
 
 
               {previewQuery.isError ? <div className="mt-3"><Notice tone="error">{errorMessage(previewQuery.error, "Gagal menghitung total.")}</Notice></div> : null}
+              {fulfillment === "delivery" && shippingQuoteQuery.isError ? (
+                <div className="mt-3">
+                  <Notice tone="error">{errorMessage(shippingQuoteQuery.error, "Gagal menghitung jarak dan ongkir OpenStreetMap.")}</Notice>
+                </div>
+              ) : null}
               {checkoutMutation.isError ? <div className="mt-3"><Notice tone="error">{errorMessage(checkoutMutation.error, "Gagal membuat pesanan.")}</Notice></div> : null}
-              {previewQuery.isFetching ? <p className="ds-muted mt-4">Menghitung total...</p> : null}
-              {preview ? (
+              {previewQuery.isFetching || (fulfillment === "delivery" && shippingQuoteQuery.isFetching) ? (
+                <p className="ds-muted mt-4">Menghitung total dan jarak rute berkendara...</p>
+              ) : null}
+              {finalPreview ? (
                 <div className="mt-4 space-y-2 text-sm">
-                  {preview.items.map((item, index) => (
+                  {finalPreview.items.map((item, index) => (
                     <div key={`${item.product_id}-${item.variant_id ?? "base"}-${index}`} className="flex justify-between gap-3 text-slate-600">
                       <span className="truncate">{item.product_name} × {item.quantity}</span>
                       <span className="shrink-0">{formatRupiah(item.line_total)}</span>
                     </div>
                   ))}
                   <div className="mt-3 space-y-1.5 border-t border-slate-100 pt-3">
-                    <div className="flex justify-between text-slate-600"><span>Subtotal</span><span>{formatRupiah(preview.subtotal)}</span></div>
-                    {preview.discount_total > 0 ? <div className="flex justify-between text-green-700"><span>Diskon</span><span>-{formatRupiah(preview.discount_total)}</span></div> : null}
-                    <div className="flex justify-between text-slate-600"><span>Pajak</span><span>{formatRupiah(preview.tax_total)}</span></div>
-                    <div className="flex justify-between text-slate-600"><span>Ongkir</span><span>{formatRupiah(preview.shipping_cost)}</span></div>
-                    <div className="flex justify-between text-slate-600"><span>Biaya layanan</span><span>{formatRupiah(preview.service_fee)}</span></div>
-                    <div className="flex items-center justify-between border-t border-slate-200 pt-2 text-base font-bold text-slate-900"><span>Total bayar</span><span>{formatRupiah(preview.grand_total)}</span></div>
+                    <div className="flex justify-between text-slate-600"><span>Subtotal</span><span>{formatRupiah(finalPreview.subtotal)}</span></div>
+                    {finalPreview.discount_total > 0 ? <div className="flex justify-between text-green-700"><span>Diskon</span><span>-{formatRupiah(finalPreview.discount_total)}</span></div> : null}
+                    <div className="flex justify-between text-slate-600"><span>Pajak</span><span>{formatRupiah(finalPreview.tax_total)}</span></div>
+                    <div className="flex justify-between text-slate-600">
+                      <span>Ongkir</span>
+                      <span>
+                        {formatRupiah(finalPreview.shipping_cost)}
+                      </span>
+                    </div>
+                    {deliveryQuote ? (
+                      <div className="flex justify-between text-slate-500">
+                        <span>Jarak jalan OpenStreetMap</span>
+                        <span>{deliveryQuote.distance_km.toFixed(2)} km{deliveryQuote.duration ? ` · ${deliveryQuote.duration.replace("s", " detik")}` : ""}</span>
+                      </div>
+                    ) : null}
+                    <div className="flex justify-between text-slate-600"><span>Biaya layanan</span><span>{formatRupiah(finalPreview.service_fee)}</span></div>
+                    <div className="flex items-center justify-between border-t border-slate-200 pt-2 text-base font-bold text-slate-900">
+                      <span>Total</span>
+                      <span>{formatRupiah(finalPreview.grand_total)}</span>
+                    </div>
+                    {fulfillment === "delivery" ? (
+                      <p className="ds-muted text-xs">
+                        Ongkir menggunakan jarak rute berkendara dari alamat toko ke alamat pilihan. Admin akan memperbarui status saat paket dikirim.
+                      </p>
+                    ) : null}
                   </div>
                 </div>
               ) : !previewQuery.isError && !previewQuery.isFetching ? (
                 <p className="ds-muted mt-4">
                   {fulfillment === "delivery" && !selectedAddressId
                     ? "Pilih alamat pengiriman untuk menghitung total."
+                    : fulfillment === "delivery" && !deliveryQuote
+                      ? "Ongkir belum dapat dihitung. Pastikan alamat dipilih dari OpenStreetMap dan lokasi toko sudah diatur."
                     : "Total akan dihitung otomatis oleh server."}
                 </p>
               ) : null}
@@ -436,7 +562,7 @@ export default function CheckoutPage() {
               {payError ? <div className="mt-3"><Notice tone="error">{payError}</Notice></div> : null}
 
               <div className="mt-5 space-y-2">
-                {preview && !orderId ? (
+                {finalPreview && !orderId ? (
                   <button
                     type="button"
                     className="ds-btn ds-btn-primary w-full"
@@ -444,10 +570,19 @@ export default function CheckoutPage() {
                       setPayError(null);
                       checkoutMutation.mutate();
                     }}
-                    disabled={previewQuery.isFetching || checkoutMutation.isPending}
+                    disabled={
+                      previewQuery.isFetching ||
+                      shippingQuoteQuery.isFetching ||
+                      (fulfillment === "delivery" && (!deliveryQuote || shippingQuoteQuery.isError)) ||
+                      checkoutMutation.isPending
+                    }
                   >
                     <CreditCard className="h-4 w-4" aria-hidden="true" />
-                    {checkoutMutation.isPending ? "Membuat pesanan..." : "Lanjut Bayar"}
+                    {checkoutMutation.isPending
+                      ? "Membuat pesanan..."
+                      : fulfillment === "delivery"
+                        ? "Buat pesanan"
+                        : "Lanjut Bayar"}
                   </button>
                 ) : orderId ? (
                   <button type="button" className="ds-btn ds-btn-primary w-full" onClick={() => void handlePay(orderId)} disabled={paying}>

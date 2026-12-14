@@ -15,6 +15,7 @@ export type Permission =
   | "pos.sessions"
   | "pos.transactions"
   | "pos.receipts"
+  | "pos.shipping"
   | "store.catalog"
   | "store.cart"
   | "store.checkout"
@@ -37,6 +38,7 @@ const MATRIX: Record<Role, ReadonlySet<Permission>> = {
     "pos.sessions",
     "pos.transactions",
     "pos.receipts",
+    "pos.shipping",
     "store.catalog",
     "store.checkout",
     "store.orders",
@@ -47,6 +49,7 @@ const MATRIX: Record<Role, ReadonlySet<Permission>> = {
     "pos.sessions",
     "pos.transactions",
     "pos.receipts",
+    "pos.shipping",
     "store.catalog",
     "store.orders",
     "store.account",

@@ -1,6 +1,7 @@
 import type { OrderStatus, PaymentStatus } from "@/lib/types";
 
 const ORDER_LABELS: Partial<Record<OrderStatus | string, string>> = {
+  PENDING_APPROVAL: "Menunggu Persetujuan Ongkir",
   PENDING_PAYMENT: "Menunggu Pembayaran",
   CONFIRMED: "Dikonfirmasi",
   PROCESSING: "Diproses",
@@ -15,6 +16,7 @@ const ORDER_LABELS: Partial<Record<OrderStatus | string, string>> = {
 };
 
 const ORDER_TONES: Partial<Record<OrderStatus | string, string>> = {
+  PENDING_APPROVAL: "ds-badge-amber",
   PENDING_PAYMENT: "ds-badge-amber",
   CONFIRMED: "ds-badge-blue",
   PROCESSING: "ds-badge-blue",

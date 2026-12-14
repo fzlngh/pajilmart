@@ -115,6 +115,9 @@ export const addressSchema = z.object({
   address_line: z.string().trim().min(5).max(300),
   city: z.string().trim().min(2).max(100),
   postal_code: z.string().trim().max(20),
+  location_place_id: z.string().trim().min(1).max(255).optional().nullable(),
+  latitude: z.number().min(-90).max(90).optional().nullable(),
+  longitude: z.number().min(-180).max(180).optional().nullable(),
   is_default: z.boolean().optional(),
 });
 
@@ -140,6 +143,9 @@ export const couponSchema = z.object({
 export const storeSettingsSchema = z.object({
   store_name: z.string().trim().min(1).max(100),
   address: z.string().trim().max(300),
+  shipping_origin_place_id: z.string().trim().min(1).max(255).optional().nullable(),
+  shipping_origin_latitude: z.number().min(-90).max(90).optional().nullable(),
+  shipping_origin_longitude: z.number().min(-180).max(180).optional().nullable(),
   phone: z.string().trim().max(30),
   email: z.string().trim().email().max(255),
   tax_percent: z.number().min(0).max(100),
@@ -153,11 +159,21 @@ export const storeSettingsSchema = z.object({
 export const orderStatusSchema = z.object({
   order_id: uuid,
   order_status: z.enum([
-    "PENDING_PAYMENT", "CONFIRMED", "PROCESSING", "READY_FOR_PICKUP",
+    "PENDING_APPROVAL", "PENDING_PAYMENT", "CONFIRMED", "PROCESSING", "READY_FOR_PICKUP",
     "SHIPPED", "DELIVERED", "COMPLETED", "CANCELLED", "FAILED",
     "RETURN_REQUESTED", "RETURNED",
   ]),
   notes: z.string().trim().max(300).optional().nullable(),
+});
+
+export const shippingApprovalSchema = z.object({
+  distance_km: z.number().positive().max(1000),
+});
+
+export const shippingQuoteSchema = z.object({
+  address_id: uuid,
+  items: cartItemsSchema,
+  coupon_code: z.string().trim().max(40).optional().nullable(),
 });
 
 export const cancelOrderSchema = z.object({

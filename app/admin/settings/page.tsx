@@ -5,6 +5,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Save } from "lucide-react";
 import { apiGet } from "@/lib/api";
 import AdminShell from "@/components/admin/AdminShell";
+import { AddressSearchInput, type AddressSearchSelection } from "@/components/store/AddressSearchInput";
 import { asRecord, bool, num, pick, str, type JsonRecord } from "@/components/admin/data";
 import {
   CheckboxField,
@@ -21,6 +22,9 @@ import {
 interface SettingsForm {
   store_name: string;
   address: string;
+  shipping_origin_place_id: string;
+  shipping_origin_latitude: string;
+  shipping_origin_longitude: string;
   phone: string;
   email: string;
   tax_percent: string;
@@ -34,6 +38,9 @@ interface SettingsForm {
 const EMPTY_FORM: SettingsForm = {
   store_name: "",
   address: "",
+  shipping_origin_place_id: "",
+  shipping_origin_latitude: "",
+  shipping_origin_longitude: "",
   phone: "",
   email: "",
   tax_percent: "0",
@@ -53,6 +60,13 @@ function formFrom(raw: unknown): SettingsForm {
   return {
     store_name: str(pick(source, "store_name", "storeName"), ""),
     address: str(pick(source, "address", "alamat"), ""),
+    shipping_origin_place_id: str(pick(source, "shipping_origin_place_id"), ""),
+    shipping_origin_latitude: pick(source, "shipping_origin_latitude") == null
+      ? ""
+      : String(num(pick(source, "shipping_origin_latitude"))),
+    shipping_origin_longitude: pick(source, "shipping_origin_longitude") == null
+      ? ""
+      : String(num(pick(source, "shipping_origin_longitude"))),
     phone: str(pick(source, "phone", "telepon"), ""),
     email: str(pick(source, "email"), ""),
     tax_percent: String(num(pick(source, "tax_percent", "taxPercent"), 0)),
@@ -84,6 +98,13 @@ export default function AdminSettingsPage() {
       apiPatch<unknown>("/api/admin/settings", {
         store_name: payload.store_name.trim(),
         address: payload.address.trim(),
+        shipping_origin_place_id: payload.shipping_origin_place_id || null,
+        shipping_origin_latitude: payload.shipping_origin_latitude
+          ? Number(payload.shipping_origin_latitude)
+          : null,
+        shipping_origin_longitude: payload.shipping_origin_longitude
+          ? Number(payload.shipping_origin_longitude)
+          : null,
         phone: payload.phone.trim(),
         email: payload.email.trim(),
         tax_percent: Math.max(0, num(payload.tax_percent, 0)),
@@ -110,7 +131,27 @@ export default function AdminSettingsPage() {
       setNotice({ message: "Nama toko wajib diisi.", tone: "error" });
       return;
     }
+    if (
+      Boolean(form.shipping_origin_latitude) !== Boolean(form.shipping_origin_longitude) ||
+      Boolean(form.shipping_origin_latitude) !== Boolean(form.shipping_origin_place_id)
+    ) {
+      setNotice({
+        message: "Pilih alamat toko dari hasil pencarian OpenStreetMap atau hapus titik lokasi yang belum lengkap.",
+        tone: "error",
+      });
+      return;
+    }
     setConfirmOpen(true);
+  }
+
+  function selectStoreLocation(place: AddressSearchSelection) {
+    setForm((current) => ({
+      ...current,
+      address: place.address,
+      shipping_origin_place_id: place.place_id,
+      shipping_origin_latitude: String(place.latitude),
+      shipping_origin_longitude: String(place.longitude),
+    }));
   }
 
   return (
@@ -151,14 +192,26 @@ export default function AdminSettingsPage() {
                 />
               </Field>
               <div className="sm:col-span-2">
-                <Field label="Alamat">
-                  <textarea
-                    className="ds-textarea"
-                    rows={2}
-                    value={form.address}
-                    onChange={(e) => setForm({ ...form, address: e.target.value })}
-                  />
-                </Field>
+                <AddressSearchInput
+                  id="store-address"
+                  label="Alamat dan titik asal pengiriman"
+                  value={form.address}
+                  onChange={(address) =>
+                    setForm((current) => ({
+                      ...current,
+                      address,
+                      shipping_origin_place_id: "",
+                      shipping_origin_latitude: "",
+                      shipping_origin_longitude: "",
+                    }))
+                  }
+                  onSelect={selectStoreLocation}
+                />
+                <p className="ds-muted mt-2 text-sm">
+                  {form.shipping_origin_latitude && form.shipping_origin_longitude
+                    ? `Lokasi asal tersimpan: ${Number(form.shipping_origin_latitude).toFixed(6)}, ${Number(form.shipping_origin_longitude).toFixed(6)}`
+                    : "Pilih alamat toko dari OpenStreetMap. Ongkir otomatis belum tersedia sebelum titik asal diatur."}
+                </p>
               </div>
             </div>
           </div>

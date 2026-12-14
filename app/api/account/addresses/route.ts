@@ -45,6 +45,9 @@ export async function POST(request: NextRequest) {
         address_line: body.address_line,
         city: body.city,
         postal_code: body.postal_code,
+        location_place_id: body.location_place_id ?? null,
+        latitude: body.latitude ?? null,
+        longitude: body.longitude ?? null,
         is_default: body.is_default ?? false,
       })
       .select("*")

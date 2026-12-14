@@ -20,11 +20,25 @@ export const POST = withRoute(async (req: NextRequest, context: RouteContext) =>
 
   const { data: before, error: lookupError } = await ctx.admin
     .from("orders")
-    .select("order_number, order_status")
+    .select("order_number, order_status, fulfillment_type")
     .eq("id", id)
     .maybeSingle();
   if (lookupError) throw new HttpError(lookupError.message, 500);
   if (!before) throw new HttpError("Order not found", 404);
+  if (
+    before.fulfillment_type === "delivery" &&
+    ["DELIVERED", "COMPLETED"].includes(body.order_status)
+  ) {
+    throw new HttpError("Pelanggan harus mengonfirmasi penerimaan paket.", 422);
+  }
+  if (
+    before.fulfillment_type === "delivery" &&
+    before.order_status === "PROCESSING" &&
+    body.order_status !== "SHIPPED" &&
+    body.order_status !== "CANCELLED"
+  ) {
+    throw new HttpError("Pesanan delivery harus ditandai dikirim oleh admin.", 422);
+  }
 
   // update_order_status() checks is_staff() via auth.uid(), so call it with
   // the authenticated user's client instead of the service-role client.

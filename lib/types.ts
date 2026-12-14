@@ -6,6 +6,7 @@ export type Role = "admin" | "kasir" | "user";
 export type Channel = "online" | "pos" | "admin";
 export type FulfillmentType = "pickup" | "delivery";
 export type OrderStatus =
+  | "PENDING_APPROVAL"
   | "PENDING_PAYMENT"
   | "CONFIRMED"
   | "PROCESSING"
@@ -41,6 +42,8 @@ export interface CategoryRow {
   is_active: boolean;
   created_at: string;
 }
+
+export type AdminCategory = CategoryRow;
 
 export interface ProductRow {
   id: number;
@@ -98,6 +101,9 @@ export interface AddressRow {
   address_line: string;
   city: string;
   postal_code: string;
+  location_place_id: string | null;
+  latitude: number | null;
+  longitude: number | null;
   is_default: boolean;
   created_at: string;
 }
@@ -141,6 +147,7 @@ export interface OrderRow {
   discount_total: number;
   tax_total: number;
   shipping_cost: number;
+  shipping_distance_km?: number | null;
   service_fee: number;
   grand_total: number;
   order_status: OrderStatus;
@@ -228,6 +235,9 @@ export interface CouponRow {
 export interface StoreSettings {
   store_name: string;
   address: string;
+  shipping_origin_place_id?: string | null;
+  shipping_origin_latitude?: number | null;
+  shipping_origin_longitude?: number | null;
   phone: string;
   email: string;
   tax_percent: number;

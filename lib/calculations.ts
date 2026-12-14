@@ -39,6 +39,13 @@ export function lineTotal(unitPrice: number, quantity: number, discount = 0): nu
   return Math.max(0, unitPrice * Math.max(1, Math.trunc(quantity)) - Math.max(0, discount));
 }
 
+export function estimateShippingCost(distanceKm: number, totalItems: number): number {
+  if (!Number.isFinite(distanceKm) || distanceKm <= 0) return 0;
+  const km = Math.max(1, Math.ceil(distanceKm));
+  const items = Math.max(1, totalItems);
+  return 5000 + (km - 1) * 5000 + Math.floor((items - 1) / 5) * 10000;
+}
+
 export function formatRupiah(value: number): string {
   return new Intl.NumberFormat("id-ID", {
     style: "currency",

@@ -80,6 +80,9 @@ export const PATCH = withRoute(async (req: NextRequest, context: RouteContext) =
     .eq("id", id)
     .select("*")
     .single();
+  if (error?.code === "23505" && error.message.includes("products_nama_unique_idx")) {
+    throw new HttpError("Nama produk sudah digunakan. Gunakan nama yang berbeda.", 409);
+  }
   if (error || !row) throw new HttpError(error?.message ?? "Failed to update product", 400);
 
   await ctx.admin.from("audit_logs").insert({

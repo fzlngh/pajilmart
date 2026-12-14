@@ -104,7 +104,7 @@ export default function OrdersPage() {
                   <div className="flex items-center justify-between gap-2">
                     <StatusBadge kind="payment" status={order.payment_status} />
                     <div className="flex gap-2">
-                      {order.order_status === "PENDING_PAYMENT" ? (
+                      {["PENDING_APPROVAL", "PENDING_PAYMENT"].includes(order.order_status) ? (
                         <button type="button" className="ds-btn ds-btn-danger ds-btn-sm" onClick={() => void handleCancel(order)} disabled={busyId === order.id}>
                           {busyId === order.id ? "Membatalkan..." : "Batalkan"}
                         </button>
@@ -141,7 +141,7 @@ export default function OrdersPage() {
                       <td>
                         <div className="flex items-center gap-2">
                           <Link href={`/orders/${encodeURIComponent(order.id)}`} className="ds-btn ds-btn-secondary ds-btn-sm">Detail</Link>
-                          {order.order_status === "PENDING_PAYMENT" ? (
+                          {["PENDING_APPROVAL", "PENDING_PAYMENT"].includes(order.order_status) ? (
                             <button type="button" className="ds-btn ds-btn-danger ds-btn-sm" onClick={() => void handleCancel(order)} disabled={busyId === order.id}>
                               {busyId === order.id ? "..." : "Batalkan"}
                             </button>
